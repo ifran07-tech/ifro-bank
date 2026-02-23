@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>IFRO BANK</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/face-api.js"></script>
+    <style>
+        body{
+            font-family:Arial;
+            margin:0; padding:0; overflow-x:hidden;
+            background:linear-gradient(rgba(0,0,0,.85),rgba(0,0,0,.85)),
+            url("https://images.unsplash.com/photo-1580519542036-c47de6196ba5");
+            background-size:cover; background-position:center; background-attachment:fixed;
+            color:white;
+        }
+        .container{width:400px; margin:20px auto; background:rgba(0,0,0,.75); backdrop-filter:blur(8px); padding:20px; border-radius:12px; box-shadow:0 0 20px rgba(255,215,0,0.5); position:relative; z-index:2;}
+        h1{text-align:center;color:gold;text-shadow:0 0 15px gold;position:relative; z-index:2;}
+        input,button{width:100%;padding:8px;margin:6px 0;}
+        button{background:gold;border:none;font-weight:bold;cursor:pointer;border-radius:6px;}
+        button:hover{background:orange;}
+        .hidden{display:none}
+        .logout-btn{background:red;margin-top:10px;}
+        .card-container{perspective:1000px;width:320px;margin:20px auto;}
+        .card{width:100%;height:190px;position:relative;transform-style:preserve-3d;transition:0.8s;}
+        .card-container:hover .card{transform:rotateY(180deg);}
+        .card-face{position:absolute;width:100%;height:100%;backface-visibility:hidden;border-radius:15px;padding:15px;box-shadow:0 0 15px gold;}
+        .card-front{background:linear-gradient(135deg,#111,#333);}
+        .card-back{background:linear-gradient(135deg,#000,#222);transform:rotateY(180deg);}
+        .card-number{margin-top:15px;letter-spacing:2px;}
+        .card-balance{position:absolute;bottom:10px;right:15px;color:gold;}
+        .money{position:fixed;font-size:20px;color:limegreen;top:-50px;z-index:1;user-select:none;pointer-events:none;animation-name:fall;animation-timing-function:linear;animation-iteration-count:infinite;}
+        @keyframes fall {0% {transform:translateY(-50px) rotate(0deg);opacity:1;} 100% {transform:translateY(110vh) rotate(360deg);opacity:0.6;}}
+    </style>
+</head>
+<body>
+<h1>🏦 IFRO BANK</h1>
+
+<!-- REGISTER -->
+<div class="container" id="registerBox">
+    <h2>Register</h2>
+    <input type="text" id="regUser" placeholder="Username">
+    <input type="password" id="regPass" placeholder="Password">
+    <h3>Upload Your Face</h3>
+    <input type="file" id="faceUpload" accept="image/*">
+    <button onclick="register()">Register</button>
+</div>
+
+<!-- LOGIN -->
+<div class="container">
+    <h2>User Login</h2>
+    <input type="text" id="logUser" placeholder="Username">
+    <input type="password" id="logPass" placeholder="Password">
+    <button onclick="login()">Login</button>
+    <button onclick="faceLogin()">Login with Face</button>
+</div>
+
+<!-- USER DASHBOARD -->
+<div class="container hidden" id="userPanel">
+    <h2>User Dashboard</h2>
+    <div id="liveClock" style="text-align:center;color:gold;font-weight:bold;font-size:18px;"></div>
+    <p>Account No: <span id="accountNumber"></span></p>
+    <p>Balance: ₹ <span id="balance">0</span></p>
+    <h3>Deposit</h3>
+    <input type="number" id="depositAmount">
+    <button onclick="deposit()">Deposit</button>
+    <h3>Withdraw</h3>
+    <input type="number" id="withdrawAmount">
+    <button onclick="withdraw()">Withdraw</button>
+    <h3>Transaction History</h3>
+    <ul id="history"></ul>
+    <button onclick="downloadPDF()">Download PDF</button>
+
+    <!-- FLIP ATM CARD -->
+    <div class="card-container">
+        <div class="card">
+            <div class="card-face card-front">
+                <h3>IFRO BANK</h3>
+                <div id="cardUser"></div>
+                <div>Acc No: <span id="cardAccNumber"></span></div>
+                <div class="card-number">XXXX XXXX XXXX 1234</div>
+                <div class="card-balance">₹ <span id="cardBalance">0</span></div>
+            </div>
+            <div class="card-face card-back">
+                <h4>Customer Copy</h4>
+                <p>Valid Thru: 12/30</p>
+                <p>CVV: 123</p>
+                <p style="margin-top:30px;">IFRO Secure Banking</p>
+            </div>
+        </div>
+    </div>
+    <div id="txCounter" style="text-align:center;color:gold;margin-top:10px;"></div>
+    <button class="logout-btn" onclick="logout()">Logout</button>
+</div>
+
+<!-- ADMIN PANEL -->
+<div class="container">
+    <h2>Admin Login</h2>
+    <input type="password" id="adminPass" placeholder="Admin Password">
+    <button onclick="adminLogin()">Login</button>
+    <div id="adminDashboard" class="hidden">
+        <h3>All Users</h3>
+        <ul id="userList"></ul>
+        <canvas id="chart"></canvas>
+        <button class="logout-btn" onclick="adminLogout()">Admin Logout</button>
+    </div>
+</div>
+
+<script>
+// ===== Floating Money =====
+function createMoney(){
+    const symbols = ["💵","💴","💶","💷","₹"];
+    const money = document.createElement("div");
+    money.classList.add("money");
+    money.style.left = Math.random()*100+"vw";
+    money.style.fontSize = (10+Math.random()*25)+"px";
+    money.style.animationDuration = (5+Math.random()*7)+"s";
+    money.innerText = symbols[Math.floor(Math.random()*symbols.length)];
+    document.body.appendChild(money);
+    setTimeout(()=>{ money.remove(); }, 12000);
+}
+setInterval(createMoney,400);
+
+// ===== Bank Logic =====
+let users = JSON.parse(localStorage.getItem("users"))||{};
+let currentUser = null;
+const adminPassword = "admin123";
+
+function generateAccountNumber(){
+    let acc;
+    do{ acc = "55"+Math.floor(1000000000+Math.random()*9000000000); }while(Object.values(users).some(u=>u.accountNumber===acc));
+    return acc;
+}
+
+async function register(){
+    let u = regUser.value;
+    let p = btoa(regPass.value);
+    const file = document.getElementById('faceUpload').files[0];
+    if(!u||!regPass.value) return alert("Fill all fields");
+    if(users[u]) return alert("User already exists");
+
+    users[u] = {password:p,balance:0,history:[],accountNumber:generateAccountNumber()};
+    if(file){
+        const reader = new FileReader();
+        reader.onload = function(){ users[u].faceData = reader.result; save(); }
+        reader.readAsDataURL(file);
+    }
+    save();
+    alert("Registered Successfully!");
+}
+
+function login(){
+    let u = logUser.value;
+    let p = btoa(logPass.value);
+    if(users[u] && users[u].password===p){ currentUser=u; showUserPanel(); }
+    else alert("Invalid Login");
+}
+
+// ===== Face Login =====
+async function loadFaceModels() {
+    await faceapi.nets.tinyFaceDetector.loadFromUri('/models');
+    await faceapi.nets.faceRecognitionNet.loadFromUri('/models');
+    await faceapi.nets.faceLandmark68Net.loadFromUri('/models');
+}
+loadFaceModels();
+
+async function faceLogin() {
+    if(!users || Object.keys(users).length === 0) return alert("No users registered!");
+    const video = document.createElement("video"); video.style.display="none"; document.body.appendChild(video);
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    video.srcObject = stream; await video.play();
+    const detection = await faceapi.detectSingleFace(video,new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks().withFaceDescriptor();
+    video.pause(); stream.getTracks()[0].stop(); video.remove();
+    if(!detection) return alert("No face detected!");
+
+    let matchedUser = null;
+    for(const username in users){
+        const user = users[username];
+        if(!user.faceData) continue;
+        const img = new Image(); img.src = user.faceData;
+        await new Promise(res=>img.onload=res);
+        const referenceDetection = await faceapi.detectSingleFace(img,new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks().withFaceDescriptor();
+        if(referenceDetection){
+            const distance = faceapi.euclideanDistance(detection.descriptor, referenceDetection.descriptor);
+            if(distance<0.5){ matchedUser=username; break; }
+        }
+    }
+    if(matchedUser){ currentUser=matchedUser; showUserPanel(); alert("Face recognized! Logged in as "+matchedUser);}
+    else alert("Face not recognized. Try again!");
+}
+
+function showUserPanel(){
+    userPanel.classList.remove("hidden"); registerBox.classList.add("hidden");
+    cardUser.innerText="Name: "+currentUser;
+    accountNumber.innerText=users[currentUser].accountNumber;
+    updateBalance(); showHistory(); giveDailyBonus(); showTransactionCount(); updateClock();
+}
+
+function updateBalance(){
+    balance.innerText=users[currentUser].balance;
+    cardBalance.innerText=users[currentUser].balance;
+    cardAccNumber.innerText=users[currentUser].accountNumber;
+    if(users[currentUser].balance>0){ balance.style.color="lime"; cardBalance.style.color="lime"; }
+    else{ balance.style.color="red"; cardBalance.style.color="red"; }
+}
+
+function deposit(){ let amt=parseInt(depositAmount.value); if(amt>0){ users[currentUser].balance+=amt; users[currentUser].history.push(`Deposit ₹${amt} - ${new Date().toLocaleString()}`); save(); } }
+function withdraw(){ let amt=parseInt(withdrawAmount.value); if(amt>0 && users[currentUser].balance>=amt){ users[currentUser].balance-=amt; users[currentUser].history.push(`Withdraw ₹${amt} - ${new Date().toLocaleString()}`); save(); } }
+
+function showHistory(){ history.innerHTML=""; users[currentUser].history.forEach(item=>{ let li=document.createElement("li"); li.innerText=item; history.appendChild(li); }); }
+
+function downloadPDF(){ const {jsPDF}=window.jspdf; let doc=new jsPDF(); doc.text("IFRO BANK Transaction History",20,20); doc.text("Account No: "+users[currentUser].accountNumber,20,30); let y=40; users[currentUser].history.forEach(h=>{ doc.text(h,20,y); y+=10; }); doc.save("transaction_history.pdf"); }
+
+function logout(){ currentUser=null; location.reload(); }
+
+function adminLogin(){ if(adminPass.value===adminPassword){ adminDashboard.classList.remove("hidden"); showUsers(); drawChart();} else alert("Wrong Admin Password"); }
+function adminLogout(){ adminDashboard.classList.add("hidden"); }
+function showUsers(){ userList.innerHTML=""; for(let u in users){ let li=document.createElement("li"); li.innerHTML=`Name: ${u} | Acc: ${users[u].accountNumber} | ₹${users[u].balance} <button onclick='deleteUser("${u}")'>Delete</button>`; userList.appendChild(li); } }
+function deleteUser(u){ delete users[u]; save(); showUsers(); drawChart(); }
+function drawChart(){ let labels=[],data=[]; for(let u in users){ labels.push(u); data.push(users[u].balance);} new Chart(chart,{ type:"bar", data:{ labels:labels, datasets:[{ label:"User Balances", data:data, backgroundColor:"gold"}]}});}
+function save(){ localStorage.setItem("users",JSON.stringify(users)); if(currentUser){ updateBalance(); showHistory(); showTransactionCount(); } }
+
+function updateClock(){ const now=new Date(); document.getElementById("liveClock").innerText="🕒 "+now.toLocaleString(); }
+setInterval(updateClock,1000);
+
+function giveDailyBonus(){ if(!currentUser) return; const today=new Date().toDateString(); if(users[currentUser].lastBonus!==today){ const bonus=Math.floor(Math.random()*51); users[currentUser].balance+=bonus; users[currentUser].history.push(`Daily Bonus ₹${bonus} - ${new Date().toLocaleString()}`); users[currentUser].lastBonus=today; save(); alert(`🎁 Daily Bonus: ₹${bonus} added to your account!`); } }
+
+function showTransactionCount(){ if(!currentUser) return; const deposits=users[currentUser].history.filter(h=>h.startsWith("Deposit")).length; const withdraws=users[currentUser].history.filter(h=>h.startsWith("Withdraw")).length; document.getElementById("txCounter").innerText=`💰 Deposits: ${deposits} | Withdrawals: ${withdraws}`; }
+</script>
+</body>
+</html>
